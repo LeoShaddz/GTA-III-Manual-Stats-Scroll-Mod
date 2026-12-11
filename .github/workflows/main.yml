@@ -1,0 +1,51 @@
+name: Build GTA3StatsScroll
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # GTA III 1.0 e 32 bits (o codigo usa __asm, que so existe no MSVC x86): o .asi precisa ser compilado em x86
+      - name: Setup MSVC (x86)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build GTA3StatsScroll.asi
+        shell: cmd
+        run: >
+          cl /nologo /O2 /MD /LD /W3 /D_CRT_SECURE_NO_WARNINGS GTA3StatsScroll.cpp
+          /Fe:GTA3StatsScroll.asi
+          /link /DLL user32.lib
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/GTA3StatsScroll | Out-Null
+          Copy-Item GTA3StatsScroll.asi dist/GTA3StatsScroll/
+          Copy-Item GTA3StatsScroll.ini dist/GTA3StatsScroll/
+          Compress-Archive -Path dist/GTA3StatsScroll/* -DestinationPath GTA3StatsScroll.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTA3StatsScroll
+          path: dist/GTA3StatsScroll/*
+
+      - name: Create release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: GTA3StatsScroll.zip
